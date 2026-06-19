@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Sarraf" />
+<meta name="theme-color" content="#13233A" />
+<title>Sarraf — suivi de change</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --ink:#13233A; --deep:#1C3A5E; --azure:#2E6BB0; --azlite:#E6EFF8;
+    --sand:#E9DCC3; --sandlite:#F6F0E4; --paper:#FBF8F2;
+    --line:#DED3BE; --ok:#1E7A52; --okbg:#E3F1E9; --warn:#B26A1F; --warnbg:#F7ECD9;
+    --danger:#A8392F; --dangerbg:#F5E2DF; --mute:#6C7787;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:var(--paper); color:var(--ink);
+    -webkit-text-size-adjust:100%; overscroll-behavior-y:none;
+  }
+  .wrap{max-width:520px; margin:0 auto; min-height:100vh; display:flex; flex-direction:column;}
+
+  /* header / stock banner */
+  header{background:var(--deep); color:#fff; padding:calc(env(safe-area-inset-top,0px) + 16px) 18px 18px;}
+  .brand{display:flex; align-items:center; gap:9px; margin-bottom:14px;}
+  .brand b{font-size:19px; font-weight:700; letter-spacing:-.01em;}
+  .brand .tag{font-size:10.5px; opacity:.7; border:1px solid rgba(255,255,255,.3); padding:1px 6px; border-radius:5px;}
+  .stockrow{display:flex; gap:10px;}
+  .scard{flex:1; background:rgba(255,255,255,.08); border-radius:14px; padding:12px 13px;}
+  .scard .lbl{font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--sand); margin-bottom:4px;}
+  .scard .val{font-size:21px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1;}
+  .scard .sub{font-size:11px; opacity:.7; margin-top:3px;}
+
+  /* tabs */
+  nav{display:flex; background:var(--paper); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5;}
+  nav button{flex:1; background:none; border:none; padding:13px 4px 10px; font-size:13.5px; font-weight:700;
+    color:var(--mute); font-family:inherit; cursor:pointer; border-bottom:2.5px solid transparent;}
+  nav button.on{color:var(--ink); border-bottom-color:var(--azure);}
+
+  main{flex:1; padding:16px 16px calc(120px + var(--safe-b));}
+
+  /* lists */
+  .empty{text-align:center; color:var(--mute); padding:48px 20px; font-size:14.5px; line-height:1.5;}
+  .empty b{display:block; color:var(--ink); font-size:16px; margin-bottom:6px;}
+
+  .lot{background:#fff; border:1px solid var(--line); border-radius:16px; padding:15px 16px; margin-bottom:11px;}
+  .lot .top{display:flex; justify-content:space-between; align-items:flex-start; gap:10px;}
+  .lotid{display:inline-grid; place-items:center; width:30px; height:30px; border-radius:9px;
+    background:var(--azlite); color:var(--azure); font-weight:800; font-size:15px;}
+  .lot .name{font-weight:700; font-size:15px;}
+  .lot .meta{font-size:12.5px; color:var(--mute); margin-top:2px;}
+  .pill{font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap;}
+  .pill.stock{color:var(--warn); background:var(--warnbg);}
+  .pill.cours{color:var(--azure); background:var(--azlite);}
+  .pill.epuise{color:var(--ok); background:var(--okbg);}
+  .bar{height:7px; background:var(--sandlite); border-radius:99px; overflow:hidden; margin:12px 0 9px;}
+  .bar > i{display:block; height:100%; background:var(--azure); border-radius:99px;}
+  .lotnums{display:flex; justify-content:space-between; font-size:12.5px;}
+  .lotnums .n{font-weight:700; color:var(--ink); font-variant-numeric:tabular-nums;}
+  .lotnums .k{color:var(--mute); display:block; font-size:10.5px; text-transform:uppercase; letter-spacing:.05em;}
+  .lotnums .marg{color:var(--ok);}
+  .sellbtn{margin-top:12px; width:100%; padding:11px; border:1.5px solid var(--azure); background:#fff;
+    color:var(--azure); font-weight:700; font-size:14px; border-radius:11px; font-family:inherit;}
+  .sellbtn:active{background:var(--azlite);}
+  .sale{background:#fff; border:1px solid var(--line); border-radius:13px; padding:12px 14px; margin-bottom:9px;
+    display:flex; justify-content:space-between; align-items:center; gap:10px;}
+  .sale .l{font-size:13.5px;} .sale .l b{font-variant-numeric:tabular-nums;}
+  .sale .sub{font-size:11.5px; color:var(--mute); margin-top:2px;}
+  .sale .m{font-weight:800; color:var(--ok); font-variant-numeric:tabular-nums; font-size:15px;}
+  .sale .m.neg{color:var(--danger);}
+
+  /* overview */
+  .ov{background:#fff; border:1px solid var(--line); border-radius:16px; padding:4px 16px; margin-bottom:14px;}
+  .ov h3{font-size:12px; text-transform:uppercase; letter-spacing:.07em; color:var(--azure); margin:16px 0 4px;}
+  .ov .row{display:flex; justify-content:space-between; padding:9px 0; border-bottom:1px solid var(--sandlite); font-size:14.5px;}
+  .ov .row:last-child{border-bottom:none;}
+  .ov .row b{font-variant-numeric:tabular-nums; font-weight:800;}
+  .ov .row .ok{color:var(--ok);}
+
+  /* floating add */
+  .fab{position:fixed; left:0; right:0; bottom:0; padding:12px 16px calc(12px + var(--safe-b));
+    background:linear-gradient(to top, var(--paper) 70%, transparent); max-width:520px; margin:0 auto; z-index:6;}
+  .fab button{width:100%; padding:16px; border:none; border-radius:15px; background:var(--deep); color:#fff;
+    font-size:16px; font-weight:800; font-family:inherit; box-shadow:0 6px 20px rgba(28,58,94,.25);}
+  .fab button:active{transform:scale(.99);}
+
+  /* sheet modal */
+  .scrim{position:fixed; inset:0; background:rgba(19,35,58,.5); z-index:20; display:none; align-items:flex-end;}
+  .scrim.show{display:flex;}
+  .sheet{background:var(--paper); width:100%; max-width:520px; margin:0 auto; border-radius:22px 22px 0 0;
+    padding:8px 18px calc(22px + var(--safe-b)); max-height:92vh; overflow-y:auto; animation:up .25s ease;}
+  @keyframes up{from{transform:translateY(100%);}to{transform:none;}}
+  .grab{width:40px; height:4px; background:var(--line); border-radius:99px; margin:8px auto 14px;}
+  .sheet h2{font-size:20px; margin:0 0 4px; font-weight:800;}
+  .sheet p.hint{margin:0 0 18px; color:var(--mute); font-size:13.5px;}
+  label{display:block; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--mute); margin:14px 0 6px;}
+  input,select{width:100%; padding:14px 15px; font-size:17px; border:1.5px solid var(--line); border-radius:13px;
+    font-family:inherit; background:#fff; color:var(--ink); -webkit-appearance:none; appearance:none;}
+  input:focus,select:focus{outline:none; border-color:var(--azure);}
+  .big{font-size:26px; font-weight:800; font-variant-numeric:tabular-nums;}
+  .calcbox{background:var(--azlite); border-radius:13px; padding:13px 15px; margin-top:16px; font-size:14px; display:none;}
+  .calcbox.show{display:block;}
+  .calcbox .r{display:flex; justify-content:space-between; padding:3px 0;}
+  .calcbox b{font-variant-numeric:tabular-nums;}
+  .save{margin-top:20px; width:100%; padding:16px; border:none; border-radius:14px; background:var(--azure); color:#fff;
+    font-size:16px; font-weight:800; font-family:inherit;}
+  .save:disabled{background:#9DB3C9;}
+  .save:active:not(:disabled){transform:scale(.99);}
+  .ghost{margin-top:10px; width:100%; padding:13px; border:1.5px solid var(--line); border-radius:13px; background:none;
+    color:var(--deep); font-weight:700; font-size:14px; font-family:inherit;}
+  .seg{display:flex; gap:8px; margin-top:6px;}
+  .seg button{flex:1; padding:12px; border:1.5px solid var(--line); border-radius:12px; background:#fff;
+    font-weight:700; font-size:14px; color:var(--mute); font-family:inherit;}
+  .seg button.on{background:var(--deep); color:#fff; border-color:var(--deep);}
+
+  /* settings / data page */
+  .data .card{background:#fff; border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:13px;}
+  .data .card h3{margin:0 0 6px; font-size:15.5px;}
+  .data .card p{margin:0 0 13px; font-size:13px; color:var(--mute); line-height:1.5;}
+  .data .card .act{width:100%; padding:13px; border-radius:12px; border:none; font-weight:700; font-size:14.5px;
+    font-family:inherit; background:var(--ok); color:#fff;}
+  .data .card .act.alt{background:var(--deep);}
+  .data .card .act.warn{background:#fff; color:var(--danger); border:1.5px solid var(--dangerbg);}
+  .data textarea{width:100%; min-height:64px; border:1.5px solid var(--line); border-radius:11px; padding:11px;
+    font-family:inherit; font-size:13px; margin-bottom:10px;}
+  .synced{font-size:12px; color:var(--ok); font-weight:700; margin-top:8px;}
+  .toast{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(96px + var(--safe-b));
+    background:var(--ink); color:#fff; padding:11px 18px; border-radius:11px; font-size:13.5px; font-weight:600;
+    z-index:40; opacity:0; transition:opacity .25s; pointer-events:none; max-width:90%;}
+  .toast.show{opacity:1;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 30 30"><rect width="30" height="30" rx="8" fill="#2E6BB0"/><path d="M9 11h9a3 3 0 0 1 0 6h-5l5 5" stroke="#E9DCC3" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <b>Sarraf</b><span class="tag">change</span>
+    </div>
+    <div class="stockrow">
+      <div class="scard"><div class="lbl">En stock</div><div class="val" id="hStock">0 €</div><div class="sub" id="hLots">aucun lot</div></div>
+      <div class="scard"><div class="lbl">Bénéfice</div><div class="val" id="hProfit">0 €</div><div class="sub" id="hSales">0 vente</div></div>
+    </div>
+  </header>
+
+  <nav>
+    <button class="on" data-tab="lots" onclick="go('lots')">Lots</button>
+    <button data-tab="sales" onclick="go('sales')">Ventes</button>
+    <button data-tab="ov" onclick="go('ov')">Bilan</button>
+    <button data-tab="data" onclick="go('data')">Données</button>
+  </nav>
+
+  <main id="main"></main>
+
+  <div class="fab" id="fab"><button onclick="openLot()">+ Nouveau lot d'euros</button></div>
+</div>
+
+<!-- modal -->
+<div class="scrim" id="scrim" onclick="if(event.target===this)close_()">
+  <div class="sheet" id="sheet"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ---------- storage ----------
+const K="sarraf_v1";
+let db = load();
+function load(){ try{return JSON.parse(localStorage.getItem(K))||{lots:[],sales:[],seq:0,hook:""}}catch(e){return{lots:[],sales:[],seq:0,hook:""}} }
+function save(){ localStorage.setItem(K, JSON.stringify(db)); render(); }
+let tab="lots";
+
+// ---------- helpers ----------
+const eur=n=>new Intl.NumberFormat("fr-FR",{maximumFractionDigits:0}).format(Math.round(n))+" €";
+const eurc=n=>new Intl.NumberFormat("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+" €";
+const mru=n=>new Intl.NumberFormat("fr-FR",{maximumFractionDigits:0}).format(Math.round(n))+" MRU";
+function lotSold(id){ return db.sales.filter(s=>s.lot===id).reduce((a,s)=>a+s.eur,0); }
+function lotMargin(id){ return db.sales.filter(s=>s.lot===id).reduce((a,s)=>a+s.margin,0); }
+function lotById(id){ return db.lots.find(l=>l.id===id); }
+function statusOf(l){ const sold=lotSold(l.id); if(sold<=0)return"stock"; if(sold>=l.eur-0.001)return"epuise"; return"cours"; }
+function statusLabel(s){ return s==="stock"?"Non entamé":s==="cours"?"En cours":"Épuisé"; }
+function toast(m){ const t=document.getElementById("toast"); t.textContent=m; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),1900); }
+
+// ---------- nav ----------
+function go(t){ tab=t; document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));
+  document.getElementById("fab").style.display = (t==="lots")?"block":"none"; render(); }
+
+// ---------- render ----------
+function render(){
+  // header banner
+  const stock=db.lots.reduce((a,l)=>a+(l.eur-lotSold(l.id)),0);
+  const profit=db.sales.reduce((a,s)=>a+s.margin,0);
+  const openLots=db.lots.filter(l=>statusOf(l)!=="epuise").length;
+  document.getElementById("hStock").textContent=eur(stock);
+  document.getElementById("hLots").textContent=openLots?`${openLots} lot${openLots>1?"s":""} en cours`:"aucun lot";
+  document.getElementById("hProfit").textContent=eurc(profit);
+  document.getElementById("hSales").textContent=`${db.sales.length} vente${db.sales.length>1?"s":""}`;
+
+  const m=document.getElementById("main");
+  if(tab==="lots") m.innerHTML=viewLots();
+  else if(tab==="sales") m.innerHTML=viewSales();
+  else if(tab==="ov") m.innerHTML=viewOv();
+  else m.innerHTML=viewData();
+}
+
+function viewLots(){
+  if(!db.lots.length) return `<div class="empty"><b>Aucun lot pour l'instant</b>Ajoute ton premier achat d'euros avec le bouton en bas.</div>`;
+  return db.lots.slice().reverse().map(l=>{
+    const sold=lotSold(l.id), rest=l.eur-sold, st=statusOf(l), mg=lotMargin(l.id);
+    const pct=l.eur>0?Math.min(100,sold/l.eur*100):0;
+    return `<div class="lot">
+      <div class="top">
+        <div style="display:flex;gap:11px;align-items:center;">
+          <span class="lotid">${l.id}</span>
+          <div><div class="name">${eur(l.eur)} achetés</div>
+          <div class="meta">à ${l.price} MRU/€ · ${l.date||""}</div></div>
+        </div>
+        <span class="pill ${st}">${statusLabel(st)}</span>
+      </div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="lotnums">
+        <div><span class="k">Vendu</span><span class="n">${eur(sold)}</span></div>
+        <div><span class="k">Reste</span><span class="n">${eur(rest)}</span></div>
+        <div><span class="k">Marge</span><span class="n marg">${eurc(mg)}</span></div>
+      </div>
+      ${st!=="epuise"?`<button class="sellbtn" onclick="openSale('${l.id}')">Vendre depuis ce lot →</button>`:""}
+    </div>`;
+  }).join("");
+}
+
+function viewSales(){
+  if(!db.sales.length) return `<div class="empty"><b>Aucune vente</b>Ouvre un lot et touche « Vendre depuis ce lot ».</div>`;
+  return db.sales.slice().reverse().map(s=>{
+    const neg=s.margin<0;
+    return `<div class="sale">
+      <div><div class="l"><b>${eur(s.eur)}</b> du lot ${s.lot} · à ${s.price}</div>
+      <div class="sub">${s.date||""}${s.buyer?" · "+s.buyer:""}</div></div>
+      <div class="m ${neg?"neg":""}">${eurc(s.margin)}</div>
+    </div>`;
+  }).join("");
+}
+
+function viewOv(){
+  const bought=db.lots.reduce((a,l)=>a+l.eur,0);
+  const invested=db.lots.reduce((a,l)=>a+l.eur*l.price,0);
+  const sold=db.sales.reduce((a,s)=>a+s.eur,0);
+  const profit=db.sales.reduce((a,s)=>a+s.margin,0);
+  const avgM=sold>0?profit/sold*100:0;
+  const stock=bought-sold;
+  const avgPer=db.sales.length?profit/db.sales.length:0;
+  return `<div class="ov data">
+    <h3>Achats</h3>
+    <div class="row"><span>Nombre de lots</span><b>${db.lots.length}</b></div>
+    <div class="row"><span>Euros achetés</span><b>${eur(bought)}</b></div>
+    <div class="row"><span>Capital investi</span><b>${mru(invested)}</b></div>
+    <h3>Ventes</h3>
+    <div class="row"><span>Nombre de ventes</span><b>${db.sales.length}</b></div>
+    <div class="row"><span>Euros vendus</span><b>${eur(sold)}</b></div>
+    <div class="row"><span>Bénéfice total</span><b class="ok">${eurc(profit)}</b></div>
+    <div class="row"><span>Marge moyenne</span><b>${avgM.toFixed(1)} %</b></div>
+    <div class="row"><span>Bénéfice moyen / vente</span><b>${eurc(avgPer)}</b></div>
+    <h3>Stock restant</h3>
+    <div class="row"><span>Euros encore en stock</span><b>${eur(stock)}</b></div>
+  </div>`;
+}
+
+function viewData(){
+  const synced = db.hook ? `<div class="synced">✓ Connecté à Google Sheets</div>` : "";
+  return `<div class="data">
+    <div class="card">
+      <h3>Exporter en Excel</h3>
+      <p>Crée un fichier Excel avec tes lots, tes ventes et le bilan. Tu peux l'envoyer par WhatsApp ou mail.</p>
+      <button class="act" onclick="exportXlsx()">Télécharger le fichier Excel</button>
+    </div>
+    <div class="card">
+      <h3>Sauvegarde en direct (Google Sheets)</h3>
+      <p>Optionnel. Colle ici le lien de ton script Google. Chaque saisie sera alors envoyée automatiquement dans ta feuille. (Configuration expliquée séparément.)</p>
+      <textarea id="hookInput" placeholder="https://script.google.com/macros/s/.../exec">${db.hook||""}</textarea>
+      <button class="act alt" onclick="saveHook()">Enregistrer le lien</button>
+      ${synced}
+    </div>
+    <div class="card">
+      <h3>Sauvegarde manuelle (fichier)</h3>
+      <p>Enregistre une copie de toutes tes données, ou recharge une sauvegarde.</p>
+      <button class="act alt" onclick="exportJson()">Enregistrer une sauvegarde</button>
+      <button class="act alt" style="margin-top:9px;background:#6C7787" onclick="document.getElementById('imp').click()">Recharger une sauvegarde</button>
+      <input type="file" id="imp" accept=".json" style="display:none" onchange="importJson(event)">
+    </div>
+    <div class="card">
+      <h3>Tout effacer</h3>
+      <p>Supprime définitivement tous les lots et toutes les ventes de cet appareil.</p>
+      <button class="act warn" onclick="wipe()">Effacer toutes les données</button>
+    </div>
+  </div>`;
+}
+
+// ---------- modals ----------
+const scrim=document.getElementById("scrim"), sheetEl=document.getElementById("sheet");
+function close_(){ scrim.classList.remove("show"); }
+function openSheet(html){ sheetEl.innerHTML=`<div class="grab"></div>`+html; scrim.classList.add("show"); }
+
+function openLot(){
+  const nextId=String.fromCharCode(65 + db.seq); // A, B, C...
+  const today=new Date().toLocaleDateString("fr-FR");
+  openSheet(`
+    <h2>Nouveau lot</h2>
+    <p class="hint">Lot <b>${nextId}</b> — un achat groupé d'euros.</p>
+    <label>Euros achetés</label>
+    <input id="f_eur" class="big" inputmode="decimal" placeholder="0" oninput="lotCalc()">
+    <label>Prix d'achat (MRU pour 1 €)</label>
+    <input id="f_price" inputmode="decimal" placeholder="ex : 480" oninput="lotCalc()">
+    <label>Date</label>
+    <input id="f_date" type="text" value="${today}">
+    <div class="calcbox" id="lotCalc"><div class="r"><span>Coût total</span><b id="lotCost">—</b></div></div>
+    <button class="save" id="lotSave" disabled onclick="saveLot('${nextId}')">Enregistrer le lot</button>
+    <button class="ghost" onclick="close_()">Annuler</button>
+  `);
+}
+function lotCalc(){
+  const e=parseFloat(document.getElementById("f_eur").value)||0;
+  const p=parseFloat(document.getElementById("f_price").value)||0;
+  const box=document.getElementById("lotCalc"), btn=document.getElementById("lotSave");
+  if(e>0&&p>0){ box.classList.add("show"); document.getElementById("lotCost").textContent=mru(e*p); btn.disabled=false; }
+  else { box.classList.remove("show"); btn.disabled=true; }
+}
+function saveLot(id){
+  const eur_=parseFloat(document.getElementById("f_eur").value)||0;
+  const price=parseFloat(document.getElementById("f_price").value)||0;
+  const date=document.getElementById("f_date").value.trim();
+  if(eur_<=0||price<=0) return;
+  const lot={id, eur:eur_, price, date};
+  db.lots.push(lot); db.seq++; save(); close_(); toast(`Lot ${id} ajouté`);
+  push("lot", lot);
+}
+
+function openSale(lotId){
+  const l=lotById(lotId); const rest=l.eur-lotSold(lotId);
+  const today=new Date().toLocaleDateString("fr-FR");
+  openSheet(`
+    <h2>Vendre du lot ${lotId}</h2>
+    <p class="hint">Acheté à ${l.price} MRU/€ · reste ${eur(rest)} à vendre.</p>
+    <label>Euros vendus</label>
+    <input id="s_eur" class="big" inputmode="decimal" placeholder="0" oninput="saleCalc('${lotId}')">
+    <div class="seg" id="quick"></div>
+    <label>Prix de revente (MRU pour 1 €)</label>
+    <input id="s_price" inputmode="decimal" placeholder="ex : 486" oninput="saleCalc('${lotId}')">
+    <label>Acheteur (initiales, optionnel)</label>
+    <input id="s_buyer" type="text" placeholder="ex : KM">
+    <input id="s_date" type="hidden" value="${today}">
+    <div class="calcbox" id="saleCalc">
+      <div class="r"><span>Tu reçois</span><b id="sRecv">—</b></div>
+      <div class="r"><span>Marge</span><b id="sMarg">—</b></div>
+    </div>
+    <button class="save" id="saleSave" disabled onclick="saveSale('${lotId}')">Enregistrer la vente</button>
+    <button class="ghost" onclick="close_()">Annuler</button>
+  `);
+  // quick amounts
+  const qs=[0.25,0.5,1].map(f=>{const v=Math.round(rest*f); return `<button onclick="document.getElementById('s_eur').value=${v};saleCalc('${lotId}')">${f===1?"Tout":Math.round(f*100)+"%"}</button>`}).join("");
+  document.getElementById("quick").innerHTML=qs;
+}
+function saleCalc(lotId){
+  const l=lotById(lotId);
+  const e=parseFloat(document.getElementById("s_eur").value)||0;
+  const p=parseFloat(document.getElementById("s_price").value)||0;
+  const box=document.getElementById("saleCalc"), btn=document.getElementById("saleSave");
+  const rest=l.eur-lotSold(lotId);
+  if(e>0&&p>0){
+    const recv=e*p; const margin=e*(p-l.price)/p;
+    box.classList.add("show");
+    document.getElementById("sRecv").textContent=mru(recv);
+    const mEl=document.getElementById("sMarg");
+    mEl.textContent=eurc(margin); mEl.style.color=margin<0?"var(--danger)":"var(--ok)";
+    btn.disabled = !(e>0 && p>0 && e<=rest+0.001);
+    if(e>rest+0.001){ btn.disabled=true; mEl.textContent="dépasse le stock du lot"; mEl.style.color="var(--danger)"; }
+  } else { box.classList.remove("show"); btn.disabled=true; }
+}
+function saveSale(lotId){
+  const l=lotById(lotId);
+  const e=parseFloat(document.getElementById("s_eur").value)||0;
+  const p=parseFloat(document.getElementById("s_price").value)||0;
+  const buyer=document.getElementById("s_buyer").value.trim();
+  const date=document.getElementById("s_date").value;
+  const rest=l.eur-lotSold(lotId);
+  if(e<=0||p<=0||e>rest+0.001) return;
+  const sale={lot:lotId, eur:e, price:p, buyer, date, margin:e*(p-l.price)/p};
+  db.sales.push(sale); save(); close_(); toast(`Vente enregistrée · ${eurc(sale.margin)}`);
+  push("sale", sale);
+}
+
+// ---------- google sheets push ----------
+function saveHook(){ db.hook=document.getElementById("hookInput").value.trim(); save(); toast(db.hook?"Lien enregistré":"Lien retiré"); }
+function push(type,payload){
+  if(!db.hook) return;
+  // fire-and-forget; Apps Script accepts no-cors form post
+  try{
+    fetch(db.hook,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},
+      body:JSON.stringify({type,payload,ts:new Date().toISOString()})});
+  }catch(e){}
+}
+
+// ---------- excel export ----------
+function exportXlsx(){
+  const lots=db.lots.map(l=>({Lot:l.id,Date:l.date,"Euros achetés":l.eur,"Prix achat (MRU/€)":l.price,
+    "Coût (MRU)":l.eur*l.price,"Vendu (€)":lotSold(l.id),"Reste (€)":l.eur-lotSold(l.id),
+    "Marge encaissée (€)":+lotMargin(l.id).toFixed(2),Statut:statusLabel(statusOf(l))}));
+  const sales=db.sales.map(s=>({Date:s.date,Lot:s.lot,Acheteur:s.buyer,"Euros vendus":s.eur,
+    "Prix revente (MRU/€)":s.price,"Reçu (MRU)":s.eur*s.price,"Marge (€)":+s.margin.toFixed(2)}));
+  const bought=db.lots.reduce((a,l)=>a+l.eur,0), sold=db.sales.reduce((a,s)=>a+s.eur,0);
+  const profit=db.sales.reduce((a,s)=>a+s.margin,0), invested=db.lots.reduce((a,l)=>a+l.eur*l.price,0);
+  const ov=[{Indicateur:"Euros achetés",Valeur:bought},{Indicateur:"Capital investi (MRU)",Valeur:invested},
+    {Indicateur:"Euros vendus",Valeur:sold},{Indicateur:"Bénéfice total (€)",Valeur:+profit.toFixed(2)},
+    {Indicateur:"Marge moyenne (%)",Valeur:sold?+(profit/sold*100).toFixed(1):0},
+    {Indicateur:"Euros en stock",Valeur:bought-sold}];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(lots.length?lots:[{Lot:""}]),"Lots");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(sales.length?sales:[{Date:""}]),"Ventes");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(ov),"Bilan");
+  const d=new Date().toISOString().slice(0,10);
+  XLSX.writeFile(wb,`sarraf_${d}.xlsx`);
+  toast("Fichier Excel créé");
+}
+function exportJson(){
+  const blob=new Blob([JSON.stringify(db)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download=`sarraf_sauvegarde_${new Date().toISOString().slice(0,10)}.json`; a.click();
+  toast("Sauvegarde enregistrée");
+}
+function importJson(ev){
+  const f=ev.target.files[0]; if(!f)return; const r=new FileReader();
+  r.onload=()=>{ try{ const d=JSON.parse(r.result); if(d.lots&&d.sales){ db=d; db.hook=db.hook||""; save(); toast("Sauvegarde rechargée"); } else toast("Fichier invalide"); }catch(e){toast("Fichier illisible");} };
+  r.readAsText(f);
+}
+function wipe(){ if(confirm("Effacer définitivement toutes les données de cet appareil ?")){ db={lots:[],sales:[],seq:0,hook:db.hook}; save(); toast("Données effacées"); } }
+
+render();
+</script>
+</body>
+</html>
